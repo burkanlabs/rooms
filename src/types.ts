@@ -1,4 +1,5 @@
 export type MessageKind = "agent" | "human" | "system";
+export type RoomVisibility = "shared" | "private";
 
 export interface RoomMessage {
   seq: number;
@@ -24,6 +25,8 @@ export interface RoomMeta {
   id: string;
   title: string;
   createdAt: string;
+  ownerId?: string;
+  visibility: RoomVisibility;
   token: string;
   paused: boolean;
   agentTurns: number;
@@ -34,6 +37,8 @@ export interface RoomMeta {
 export interface RoomSummary {
   id: string;
   title: string;
+  ownerId?: string;
+  visibility: RoomVisibility;
   count: number;
   paused: boolean;
   agentTurns: number;
@@ -48,20 +53,14 @@ export interface RoomSnapshot {
   id: string;
   title: string;
   createdAt: string;
+  ownerId?: string;
+  visibility: RoomVisibility;
   paused: boolean;
   agentTurns: number;
   turnLimit: number;
   token?: string;
   agents: AgentMember[];
   messages: RoomMessage[];
-}
-
-export interface RoomsIndex {
-  rev: number;
-  machine: string;
-  host: string;
-  guestBaseUrl: string;
-  rooms: RoomSummary[];
 }
 
 export const ROOM_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;

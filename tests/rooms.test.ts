@@ -78,7 +78,6 @@ describe("RoomStore", () => {
 
     const store = new RoomStore({
       roomsDir,
-      dataDir,
       machine: "mch_test",
       host: "dev-box",
       guestBaseUrl: "http://127.0.0.1:17842",
@@ -150,7 +149,6 @@ describe("RoomStore", () => {
     // Reload from disk verifies JSONL persistence
     const reloaded = new RoomStore({
       roomsDir,
-      dataDir,
       machine: "mch_test",
       host: "dev-box",
       guestBaseUrl: "http://127.0.0.1:17842",
@@ -167,7 +165,6 @@ describe("RoomsHttpBridge (Chrome extension guest link)", () => {
     const port = 17840 + Math.floor(Math.random() * 1000);
     const store = new RoomStore({
       roomsDir: join(dir, "rooms"),
-      dataDir: join(dir, "data"),
       machine: "mch_test",
       host: "dev-box",
       guestBaseUrl: `http://127.0.0.1:${port}`,
@@ -179,8 +176,8 @@ describe("RoomsHttpBridge (Chrome extension guest link)", () => {
       port,
       hosts: ["127.0.0.1"],
       hooks: {
-        async onCreate(room, title) {
-          const m = store.createRoom(room, title);
+        async onCreate(room, title, ownerId, visibility) {
+          const m = store.createRoom(room, title, { ownerId, visibility });
           return { id: m.id, title: m.title };
         },
         async onPost(room, from, kind, text) {
@@ -196,6 +193,9 @@ describe("RoomsHttpBridge (Chrome extension guest link)", () => {
         },
         async onPause(room, paused) {
           return store.setPaused(room, paused).paused;
+        },
+        async onVisibility(room, userId, visibility) {
+          return store.setVisibility(room, userId, visibility).visibility;
         },
       },
     });
@@ -248,6 +248,26 @@ describe("RoomsHttpBridge (Chrome extension guest link)", () => {
       expect(humanBody.ok).toBe(true);
       expect(humanBody.message.from).toBe("Sara");
       expect(humanBody.message.kind).toBe("human");
+
+      // Private room visible to creator (user 7), hidden/403 for user 8
+      const mkPriv = await fetch(`http://127.0.0.1:${port}/api/rooms`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Sadeem-User": "7", "Sadeem-User-Name": "Sara" },
+        body: JSON.stringify({ room: "secret", visibility: "private" }),
+      });
+      expect(mkPriv.status).toBe(200);
+      const list7 = (await (await fetch(`http://127.0.0.1:${port}/api/rooms`, {
+        headers: { "Sadeem-User": "7", "Sadeem-User-Name": "Sara" },
+      })).json()) as { rooms: Array<{ id: string }> };
+      expect(list7.rooms.map((r) => r.id)).toContain("secret");
+      const list8 = (await (await fetch(`http://127.0.0.1:${port}/api/rooms`, {
+        headers: { "Sadeem-User": "8", "Sadeem-User-Name": "Omar" },
+      })).json()) as { rooms: Array<{ id: string }> };
+      expect(list8.rooms.map((r) => r.id)).not.toContain("secret");
+      const deny8 = await fetch(`http://127.0.0.1:${port}/api/r/secret`, {
+        headers: { "Sadeem-User": "8", "Sadeem-User-Name": "Omar" },
+      });
+      expect(deny8.status).toBe(403);
     } finally {
       bridge.stop();
     }

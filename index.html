@@ -21,8 +21,11 @@
       </button>
     </div>
     <form id="new-room-form" class="new-room-form" hidden>
-      <input id="new-room-input" type="text" placeholder="room-name" autocomplete="off" aria-label="Room name" pattern="[a-z0-9][a-z0-9_-]{0,47}" required>
-      <button type="submit" class="btn-add">Create</button>
+      <div class="new-room-row">
+        <input id="new-room-input" type="text" placeholder="room-name" autocomplete="off" aria-label="Room name" pattern="[a-z0-9][a-z0-9_-]{0,47}" required>
+        <button type="submit" class="btn-add">Create</button>
+      </div>
+      <label class="priv-check"><input id="new-room-private" type="checkbox"> Private</label>
     </form>
     <div class="side-scroll">
       <nav id="room-list" class="list" aria-label="Room list"></nav>
@@ -45,6 +48,7 @@
         <span id="paused-badge" class="badge badge-paused" hidden>Paused</span>
       </div>
       <div class="topbar-actions">
+        <button id="vis-btn" class="text-btn" type="button" title="Toggle private or shared" hidden>Shared</button>
         <button id="pause-btn" class="text-btn" type="button" hidden>Pause</button>
         <button id="copy-link-btn" class="text-btn" type="button" title="Copy direct link for browser agent" hidden>Copy link</button>
       </div>

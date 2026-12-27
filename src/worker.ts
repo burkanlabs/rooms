@@ -15,7 +15,6 @@ import type { MessageKind } from "./types.ts";
 
 const PLUGIN_DIR = resolve(dirname(import.meta.path), "..");
 const ROOMS_DIR = process.env.ROOMS_DIR || join(homedir(), ".sadeem", "rooms");
-const DATA_DIR = join(PLUGIN_DIR, "data");
 const PORT = Number(process.env.ROOMS_PORT || "7842");
 
 const machine = readMachineId();
@@ -26,7 +25,6 @@ const guestBaseUrl = `http://${tsIp || "127.0.0.1"}:${PORT}`;
 
 const store = new RoomStore({
   roomsDir: ROOMS_DIR,
-  dataDir: DATA_DIR,
   machine,
   host: hostName,
   guestBaseUrl,
@@ -38,8 +36,8 @@ const http = new RoomsHttpBridge({
   port: PORT,
   hosts: bindHosts,
   hooks: {
-    async onCreate(room, title) {
-      const meta = store.createRoom(room, title);
+    async onCreate(room, title, ownerId, visibility) {
+      const meta = store.createRoom(room, title, { ownerId, visibility });
       await sadeemPub("rooms.changed", { rev: store.rev, room: meta.id });
       return { id: meta.id, title: meta.title };
     },
@@ -71,6 +69,12 @@ const http = new RoomsHttpBridge({
       http.broadcastState(room);
       await sadeemPub("rooms.changed", { rev: store.rev, room });
       return meta.paused;
+    },
+    async onVisibility(room, userId, visibility) {
+      const meta = store.setVisibility(room, userId, visibility);
+      http.broadcastState(room);
+      await sadeemPub("rooms.changed", { rev: store.rev, room });
+      return meta.visibility;
     },
   },
 });

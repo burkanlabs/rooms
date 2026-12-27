@@ -17,11 +17,13 @@ const linkInputEl = $("link-input");
 const linkCloseBtn = $("link-close");
 const roomTitleEl = $("room-title");
 const pausedBadgeEl = $("paused-badge");
+const visBtn = $("vis-btn");
 const pauseBtn = $("pause-btn");
 const copyLinkBtn = $("copy-link-btn");
 const newRoomBtn = $("new-room-btn");
 const newRoomForm = $("new-room-form");
 const newRoomInput = $("new-room-input");
+const newRoomPrivate = $("new-room-private");
 const menuBtn = $("menu-btn");
 const feedWrap = $("feed-wrap");
 const feedEl = $("feed");
@@ -32,6 +34,7 @@ const msgInput = $("msg-input");
 const sendBtn = $("send-btn");
 
 let indexData = { rev: 0, machine: "", host: "", guestBaseUrl: "", rooms: [] };
+let me = null;
 let activeRoom = guestRoom || localStorage.getItem("rooms.active") || "general";
 let roomSnap = null;
 let lastRenderedSeq = 0;
@@ -164,6 +167,15 @@ function renderSidebar() {
     name.className = "row-name";
     name.textContent = `#${r.id}`;
 
+    if (r.visibility === "private") {
+      const lock = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      lock.setAttribute("viewBox", "0 0 24 24");
+      lock.setAttribute("aria-label", "Private");
+      lock.setAttribute("class", "lock-ico");
+      lock.innerHTML = '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>';
+      btn.appendChild(lock);
+    }
+
     const meta = document.createElement("span");
     meta.className = "row-meta";
     if (r.paused) {
@@ -245,6 +257,9 @@ function renderRoom() {
   pausedBadgeEl.hidden = !roomSnap.paused;
 
   if (!isGuest) {
+    const canToggleVis = !roomSnap.ownerId || (me && roomSnap.ownerId === me.userId);
+    visBtn.hidden = !canToggleVis;
+    visBtn.textContent = roomSnap.visibility === "private" ? "Private" : "Shared";
     pauseBtn.hidden = false;
     pauseBtn.textContent = roomSnap.paused ? "Resume" : "Pause";
     copyLinkBtn.hidden = !roomSnap.token || !indexData.guestBaseUrl;
@@ -291,6 +306,7 @@ async function loadSadeemIndex() {
   if (!res.ok) return;
   const data = await res.json();
   if (!data.ok) return;
+  me = data.me || null;
   indexData = { rev: 0, machine: "", host: "", guestBaseUrl: data.guestBaseUrl || "", rooms: data.rooms || [] };
   if (!indexData.rooms.some((r) => r.id === activeRoom) && indexData.rooms.length > 0) {
     activeRoom = indexData.rooms[0].id;
@@ -401,14 +417,34 @@ newRoomForm.addEventListener("submit", async (e) => {
     const res = await fetch("/api/rooms", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ room: name }),
+      body: JSON.stringify({
+        room: name,
+        visibility: newRoomPrivate.checked ? "private" : "shared",
+      }),
     });
     const data = await res.json();
     if (!res.ok || !data.ok) throw new Error(data.error || "Create failed.");
     newRoomInput.value = "";
+    newRoomPrivate.checked = false;
     newRoomForm.hidden = true;
     await loadSadeemIndex();
     await selectRoom(name);
+  } catch (err) {
+    showError(err instanceof Error ? err.message : String(err));
+  }
+});
+
+visBtn.addEventListener("click", async () => {
+  if (!roomSnap) return;
+  const next = roomSnap.visibility === "private" ? "shared" : "private";
+  try {
+    const res = await fetch(`/api/r/${encodeURIComponent(roomSnap.id)}/visibility`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ visibility: next }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "Update failed.");
   } catch (err) {
     showError(err instanceof Error ? err.message : String(err));
   }

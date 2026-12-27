@@ -1,10 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RoomStore } from "./store.ts";
-import { isValidAgentName, isValidRoomName, type MessageKind, type RoomMessage } from "./types.ts";
+import { isValidAgentName, isValidRoomName, type MessageKind, type RoomMessage, type RoomVisibility } from "./types.ts";
 
 interface SseClient {
   room: string;
+  userId?: string;
   asName?: string;
   includeToken: boolean;
   controller: ReadableStreamDefaultController<Uint8Array>;
@@ -18,11 +19,12 @@ interface SadeemCaller {
 const encoder = new TextEncoder();
 
 export interface HttpBridgeHooks {
-  onCreate: (room: string, title?: string) => Promise<{ id: string; title: string }>;
+  onCreate: (room: string, title?: string, ownerId?: string, visibility?: RoomVisibility) => Promise<{ id: string; title: string }>;
   onPost: (room: string, from: string, kind: MessageKind, text: string) => Promise<RoomMessage>;
   onJoin: (room: string, asName: string) => Promise<void>;
   onLeave: (room: string, asName: string) => Promise<void>;
   onPause: (room: string, paused: boolean) => Promise<boolean>;
+  onVisibility: (room: string, userId: string, visibility: RoomVisibility) => Promise<RoomVisibility>;
 }
 
 function decodeHeaderName(raw: string | null): string {
@@ -171,18 +173,24 @@ export class RoomsHttpBridge {
           ok: true,
           me: caller,
           guestBaseUrl: this.store.guestBaseUrl,
-          rooms: this.store.listRooms(),
+          rooms: this.store.listRooms(caller.userId),
         });
       }
       if (req.method === "POST") {
-        let body: { room?: string; title?: string };
+        let body: { room?: string; title?: string; visibility?: RoomVisibility };
         try {
-          body = (await req.json()) as { room?: string; title?: string };
+          body = (await req.json()) as { room?: string; title?: string; visibility?: RoomVisibility };
         } catch {
           return this.json({ ok: false, error: "Invalid JSON." }, 400);
         }
         try {
-          const created = await this.hooks.onCreate(String(body.room || "").trim(), body.title);
+          const visibility: RoomVisibility = body.visibility === "private" ? "private" : "shared";
+          const created = await this.hooks.onCreate(
+            String(body.room || "").trim(),
+            body.title,
+            caller.userId,
+            visibility,
+          );
           return this.json({ ok: true, room: created });
         } catch (err) {
           return this.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 400);
@@ -202,16 +210,17 @@ export class RoomsHttpBridge {
     }
 
     // Room JSON API (works for both Sadeem-User and guest token ?k=)
-    const apiMatch = path.match(/^\/api\/r\/([^/]+)(?:\/(events|post|join|pause))?$/);
+    const apiMatch = path.match(/^\/api\/r\/([^/]+)(?:\/(events|post|join|pause|visibility))?$/);
     if (apiMatch) {
       const room = decodeURIComponent(apiMatch[1]);
       const action = apiMatch[2] ?? "";
       const token = url.searchParams.get("k");
       const authedByToken = isValidRoomName(room) && this.store.verifyToken(room, token);
-      if (!isValidRoomName(room) || (!caller && !authedByToken)) {
-        return this.json({ ok: false, error: "Invalid or expired room token." }, 403);
+      const authedByUser = isValidRoomName(room) && Boolean(caller) && this.store.canAccess(room, caller!.userId);
+      if (!isValidRoomName(room) || (!authedByUser && !authedByToken)) {
+        return this.json({ ok: false, error: "Forbidden." }, 403);
       }
-      const isSadeemUser = Boolean(caller);
+      const isSadeemUser = authedByUser;
 
       if (!action && req.method === "GET") {
         const snap = this.store.getSnapshot(room, isSadeemUser);
@@ -230,7 +239,7 @@ export class RoomsHttpBridge {
 
         const stream = new ReadableStream<Uint8Array>({
           start: (controller) => {
-            clientRef = { room, asName, includeToken: isSadeemUser, controller };
+            clientRef = { room, userId: caller?.userId, asName, includeToken: isSadeemUser, controller };
             this.clients.add(clientRef);
             if (snap) {
               controller.enqueue(encoder.encode(`event: state\ndata: ${JSON.stringify(snap)}\n\n`));
@@ -295,6 +304,30 @@ export class RoomsHttpBridge {
           return this.json({ ok: true, paused });
         } catch (err) {
           return this.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 400);
+        }
+      }
+
+      if (action === "visibility" && req.method === "POST") {
+        if (!isSadeemUser || !caller) return this.json({ ok: false, error: "Forbidden." }, 403);
+        let body: { visibility?: RoomVisibility };
+        try {
+          body = (await req.json()) as { visibility?: RoomVisibility };
+        } catch {
+          return this.json({ ok: false, error: "Invalid JSON." }, 400);
+        }
+        const visibility: RoomVisibility = body.visibility === "private" ? "private" : "shared";
+        try {
+          const updated = await this.hooks.onVisibility(room, caller.userId, visibility);
+          // Disconnect SSE clients that no longer have access
+          for (const c of this.clients) {
+            if (c.room === room && c.userId && !this.store.canAccess(room, c.userId)) {
+              try { c.controller.close(); } catch { /* ignore */ }
+              this.clients.delete(c);
+            }
+          }
+          return this.json({ ok: true, visibility: updated });
+        } catch (err) {
+          return this.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 403);
         }
       }
 

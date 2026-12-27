@@ -20,8 +20,8 @@ import {
   type RoomMessage,
   type RoomMeta,
   type RoomSnapshot,
-  type RoomsIndex,
   type RoomSummary,
+  type RoomVisibility,
 } from "./types.ts";
 
 export function atomicWrite(targetPath: string, content: string): void {
@@ -40,7 +40,6 @@ export interface PostResult {
 
 export class RoomStore {
   readonly roomsDir: string;
-  readonly dataDir: string;
   readonly machine: string;
   readonly host: string;
   guestBaseUrl: string;
@@ -51,23 +50,19 @@ export class RoomStore {
 
   constructor(opts: {
     roomsDir: string;
-    dataDir: string;
     machine: string;
     host: string;
     guestBaseUrl: string;
   }) {
     this.roomsDir = opts.roomsDir;
-    this.dataDir = opts.dataDir;
     this.machine = opts.machine;
     this.host = opts.host;
     this.guestBaseUrl = opts.guestBaseUrl;
     mkdirSync(this.roomsDir, { recursive: true });
-    mkdirSync(join(this.dataDir, "r"), { recursive: true });
     this.loadAll();
     if (this.metas.size === 0) {
       this.createRoom("general", "general");
     }
-    this.syncAllSnapshots();
   }
 
   private metaPath(room: string): string {
@@ -90,6 +85,7 @@ export class RoomStore {
         };
         if (!raw.token) raw.token = randomBytes(16).toString("hex");
         if (!raw.turnLimit) raw.turnLimit = DEFAULT_TURN_LIMIT;
+        if (raw.visibility !== "private" && raw.visibility !== "shared") raw.visibility = "shared";
         const cleanAgents: Record<string, AgentMember> = {};
         let cleaned = false;
         for (const [k, a] of Object.entries(raw.agents ?? {})) {
@@ -151,14 +147,24 @@ export class RoomStore {
     list.push(msg);
   }
 
-  listRooms(): RoomSummary[] {
+  canAccess(room: string, userId?: string): boolean {
+    const meta = this.metas.get(room);
+    if (!meta) return false;
+    if (meta.visibility !== "private" || !meta.ownerId) return true;
+    return Boolean(userId && meta.ownerId === userId);
+  }
+
+  listRooms(userId?: string): RoomSummary[] {
     const out: RoomSummary[] = [];
     for (const [id, meta] of this.metas) {
+      if (userId !== undefined && !this.canAccess(id, userId)) continue;
       const list = this.messages.get(id) ?? [];
       const last = list.length > 0 ? list[list.length - 1] : null;
       out.push({
         id: meta.id,
         title: meta.title,
+        ownerId: meta.ownerId,
+        visibility: meta.visibility,
         count: list.length,
         paused: meta.paused,
         agentTurns: meta.agentTurns,
@@ -190,17 +196,24 @@ export class RoomStore {
     return meta.token === token;
   }
 
-  createRoom(room: string, title?: string): RoomMeta {
+  createRoom(
+    room: string,
+    title?: string,
+    opts: { ownerId?: string; visibility?: RoomVisibility } = {},
+  ): RoomMeta {
     if (!isValidRoomName(room)) {
       throw new Error("Invalid room name. Use lowercase letters, digits, - or _.");
     }
     const existing = this.metas.get(room);
     if (existing) return existing;
 
+    const visibility: RoomVisibility = opts.visibility === "private" ? "private" : "shared";
     const meta: RoomMeta = {
       id: room,
       title: (title?.trim() || room).slice(0, 64),
       createdAt: new Date().toISOString(),
+      ...(opts.ownerId ? { ownerId: opts.ownerId } : {}),
+      visibility,
       token: randomBytes(16).toString("hex"),
       paused: false,
       agentTurns: 0,
@@ -214,8 +227,19 @@ export class RoomStore {
       writeFileSync(this.logPath(room), "", "utf8");
     }
     this.rev++;
-    this.writeRoomSnapshot(room);
-    this.writeIndexSnapshot();
+    return meta;
+  }
+
+  setVisibility(room: string, userId: string, visibility: RoomVisibility): RoomMeta {
+    const meta = this.metas.get(room);
+    if (!meta) throw new Error(`Room not found: ${room}`);
+    if (meta.ownerId && meta.ownerId !== userId) {
+      throw new Error("Only the room creator can change visibility.");
+    }
+    if (!meta.ownerId) meta.ownerId = userId;
+    meta.visibility = visibility;
+    this.saveMeta(meta);
+    this.rev++;
     return meta;
   }
 
@@ -237,8 +261,6 @@ export class RoomStore {
     meta.agents[name] = member;
     this.saveMeta(meta);
     this.rev++;
-    this.writeRoomSnapshot(room);
-    this.writeIndexSnapshot();
     return member;
   }
 
@@ -248,8 +270,6 @@ export class RoomStore {
     delete meta.agents[name];
     this.saveMeta(meta);
     this.rev++;
-    this.writeRoomSnapshot(room);
-    this.writeIndexSnapshot();
     return true;
   }
 
@@ -260,8 +280,6 @@ export class RoomStore {
     if (!paused) meta.agentTurns = 0;
     this.saveMeta(meta);
     this.rev++;
-    this.writeRoomSnapshot(room);
-    this.writeIndexSnapshot();
     return meta;
   }
 
@@ -271,7 +289,6 @@ export class RoomStore {
     meta.token = randomBytes(16).toString("hex");
     this.saveMeta(meta);
     this.rev++;
-    this.writeRoomSnapshot(room);
     return meta;
   }
 
@@ -351,8 +368,6 @@ export class RoomStore {
 
     this.saveMeta(meta);
     this.rev++;
-    this.writeRoomSnapshot(room);
-    this.writeIndexSnapshot();
 
     const notifyHuman = kind !== "human" && (mentions.includes("human") || pausedNow);
     return { message, pausedNow, systemMessage, notifyHuman };
@@ -379,6 +394,8 @@ export class RoomStore {
       id: meta.id,
       title: meta.title,
       createdAt: meta.createdAt,
+      ownerId: meta.ownerId,
+      visibility: meta.visibility,
       paused: meta.paused,
       agentTurns: meta.agentTurns,
       turnLimit: meta.turnLimit,
@@ -393,29 +410,5 @@ export class RoomStore {
     if (!meta) return null;
     const params = new URLSearchParams({ as: asName, k: meta.token });
     return `${this.guestBaseUrl}/r/${encodeURIComponent(room)}?${params.toString()}`;
-  }
-
-  private writeRoomSnapshot(room: string): void {
-    const snap = this.getSnapshot(room, true);
-    if (!snap) return;
-    atomicWrite(join(this.dataDir, "r", `${room}.json`), JSON.stringify(snap));
-  }
-
-  private writeIndexSnapshot(): void {
-    const index: RoomsIndex = {
-      rev: this.rev,
-      machine: this.machine,
-      host: this.host,
-      guestBaseUrl: this.guestBaseUrl,
-      rooms: this.listRooms(),
-    };
-    atomicWrite(join(this.dataDir, "index.json"), JSON.stringify(index));
-  }
-
-  syncAllSnapshots(): void {
-    for (const id of this.metas.keys()) {
-      this.writeRoomSnapshot(id);
-    }
-    this.writeIndexSnapshot();
   }
 }
