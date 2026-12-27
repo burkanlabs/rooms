@@ -77,6 +77,12 @@ export function isValidAgentName(name: string): boolean {
   return typeof name === "string" && AGENT_NAME_RE.test(name);
 }
 
+export function isValidDisplayName(name: string): boolean {
+  if (typeof name !== "string") return false;
+  const trimmed = name.trim();
+  return trimmed.length >= 1 && trimmed.length <= 64 && !/[\x00-\x1f\x7f]/.test(trimmed);
+}
+
 export function parseMentions(text: string): string[] {
   const seen = new Set<string>();
   const out: string[] = [];

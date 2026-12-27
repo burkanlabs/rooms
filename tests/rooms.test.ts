@@ -242,20 +242,20 @@ describe("RoomsHttpBridge (Chrome extension guest link)", () => {
       expect(snapBody.room.token).toBeUndefined();
       expect(snapBody.room.messages.length).toBe(1);
 
-      // Sadeem-User header authenticates human caller and stamps display name
+      // Sadeem-User header authenticates human caller (including names with spaces)
       const humanPost = await fetch(`http://127.0.0.1:${port}/api/r/general/post`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Sadeem-User": "7",
-          "Sadeem-User-Name": "Sara",
+          "Sadeem-User-Name": "Sara%20Ali",
         },
         body: JSON.stringify({ text: "Hi @claude-chrome" }),
       });
       expect(humanPost.status).toBe(200);
       const humanBody = (await humanPost.json()) as { ok: boolean; message: { from: string; kind: string } };
       expect(humanBody.ok).toBe(true);
-      expect(humanBody.message.from).toBe("Sara");
+      expect(humanBody.message.from).toBe("Sara Ali");
       expect(humanBody.message.kind).toBe("human");
 
       // Private room visible to creator (user 7), hidden/403 for user 8

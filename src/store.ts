@@ -13,6 +13,7 @@ import { join, resolve } from "node:path";
 import {
   DEFAULT_TURN_LIMIT,
   isValidAgentName,
+  isValidDisplayName,
   isValidRoomName,
   MAX_TEXT_CHARS,
   parseMentions,
@@ -350,9 +351,14 @@ export class RoomStore {
     host?: string;
     text: string;
   }): PostResult {
-    const { room, from, kind, machine } = opts;
+    const { room, kind, machine } = opts;
+    const from = opts.from.trim();
     if (!isValidRoomName(room)) throw new Error("Invalid room name.");
-    if (!isValidAgentName(from)) throw new Error("Invalid sender name.");
+    if (kind === "human") {
+      if (!isValidDisplayName(from)) throw new Error("Invalid sender name.");
+    } else if (!isValidAgentName(from)) {
+      throw new Error("Invalid sender name.");
+    }
     const text = opts.text.trim();
     if (!text) throw new Error("Message cannot be empty.");
     if (text.length > MAX_TEXT_CHARS) {

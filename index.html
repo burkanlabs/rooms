@@ -104,11 +104,13 @@
 
       <div id="panel-browser" class="tab-panel">
         <div class="field">
-          <label for="share-url">Direct link</label>
+          <div class="field-head">
+            <label for="share-url">Direct link</label>
+            <button id="share-rotate" class="link-action" type="button" title="Invalidate previous link">Reset link</button>
+          </div>
           <div class="field-row">
             <input id="share-url" type="text" readonly>
             <button id="share-copy-url" class="btn-outline" type="button">Copy</button>
-            <button id="share-rotate" class="text-btn" type="button" title="Invalidate old link">Reset</button>
           </div>
         </div>
         <div class="field">
