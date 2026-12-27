@@ -1,0 +1,6 @@
+{
+  "name": "Rooms",
+  "icon": "icon.svg",
+  "view": "full",
+  "run": "./run.sh"
+}
