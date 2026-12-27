@@ -50,6 +50,15 @@ const mentionMenuEl = $("mention-menu");
 const composer = $("composer");
 const msgInput = $("msg-input");
 const sendBtn = $("send-btn");
+const profileFootEl = $("profile-foot");
+const profileBtn = $("profile-btn");
+const profileAvatarEl = $("profile-avatar");
+const profileNameEl = $("profile-name");
+const nameBackdrop = $("name-backdrop");
+const nameCloseBtn = $("name-close");
+const nameForm = $("name-form");
+const nameInput = $("name-input");
+const nameSaveBtn = $("name-save");
 
 const DOTS_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>';
 const LOCK_SVG = '<svg class="lock-ico" viewBox="0 0 24 24" aria-label="Private"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
@@ -492,6 +501,63 @@ function appendLiveMessage(msg) {
   if (atBottom) feedWrap.scrollTop = feedWrap.scrollHeight;
 }
 
+// --- Profile Display Name ---
+function renderProfile() {
+  if (isGuest || !me) return;
+  if (me.needsName) {
+    profileFootEl.hidden = true;
+    openNameModal(true);
+    return;
+  }
+  profileFootEl.hidden = false;
+  profileNameEl.textContent = me.name;
+  profileAvatarEl.textContent = (me.name || "?").slice(0, 1);
+}
+
+function openNameModal(mandatory) {
+  nameCloseBtn.hidden = mandatory;
+  nameInput.value = me?.name || "";
+  nameBackdrop.hidden = false;
+  nameInput.focus();
+  nameInput.select();
+}
+
+function closeNameModal() {
+  if (me?.needsName) return;
+  nameBackdrop.hidden = true;
+}
+
+profileBtn.addEventListener("click", () => openNameModal(false));
+nameCloseBtn.addEventListener("click", closeNameModal);
+nameBackdrop.addEventListener("click", (e) => {
+  if (e.target === nameBackdrop) closeNameModal();
+});
+
+nameForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const next = nameInput.value.trim();
+  if (!next) return;
+  nameSaveBtn.disabled = true;
+  showError("");
+  try {
+    const res = await fetch("/api/me", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: next }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "Save failed.");
+    me = data.me;
+    nameBackdrop.hidden = true;
+    renderProfile();
+    msgInput.focus();
+  } catch (err) {
+    showError(err instanceof Error ? err.message : String(err));
+  } finally {
+    nameSaveBtn.disabled = false;
+  }
+});
+
 // --- Data & SSE ---
 async function loadSadeemIndex() {
   const res = await fetch("/api/rooms", { cache: "no-store" });
@@ -499,6 +565,7 @@ async function loadSadeemIndex() {
   const data = await res.json();
   if (!data.ok) return;
   me = data.me || null;
+  renderProfile();
   indexData = { guestBaseUrl: data.guestBaseUrl || "", rooms: data.rooms || [] };
   if (!indexData.rooms.some((r) => r.id === activeRoom) && indexData.rooms.length > 0) {
     activeRoom = indexData.rooms[0].id;
@@ -1024,6 +1091,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (!ctxMenuEl.hidden) closeCtxMenu();
     else if (!shareBackdrop.hidden) closeShareModal();
+    else if (!nameBackdrop.hidden) closeNameModal();
   }
 });
 

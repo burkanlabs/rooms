@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { readHostName, sadeemPub, subscribeEvents } from "./sadeem.ts";
 import {
+  AGENT_HEARTBEAT_MS,
   isValidAgentName,
   isValidRoomName,
   messageMatchesAgent,
@@ -245,18 +246,29 @@ async function main(): Promise<void> {
       }
 
       await new Promise<void>((resolve) => {
+        const host = readHostName();
+        let hbTimer: ReturnType<typeof setInterval> | null = null;
+        if (asName) {
+          void sadeemPub("rooms.cmd.ping", { room, as: asName, host });
+          hbTimer = setInterval(() => {
+            void sadeemPub("rooms.cmd.ping", { room, as: asName, host });
+          }, AGENT_HEARTBEAT_MS);
+        }
+
         const sub = subscribeEvents(`rooms.msg.${room}`, (ev) => {
           const msg = ev.data as unknown as RoomMessage | undefined;
           if (!msg || typeof msg.seq !== "number") return;
           if (since > 0 && msg.seq <= since) return;
           if (!wantAll && !messageMatchesAgent(msg, asName)) return;
           clearTimeout(timer);
+          if (hbTimer) clearInterval(hbTimer);
           sub.stop();
           console.log(asJson ? JSON.stringify(msg) : formatMessage(msg));
           resolve();
         });
 
         const timer = setTimeout(() => {
+          if (hbTimer) clearInterval(hbTimer);
           sub.stop();
           if (asJson) {
             console.error(JSON.stringify({ ok: false, error: "timeout" }));

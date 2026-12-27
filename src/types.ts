@@ -68,6 +68,8 @@ export const ROOM_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 export const AGENT_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,47}$/;
 export const DEFAULT_TURN_LIMIT = 12;
 export const MAX_TEXT_CHARS = 4000;
+export const AGENT_TTL_MS = 30_000;
+export const AGENT_HEARTBEAT_MS = 15_000;
 
 export function isValidRoomName(name: string): boolean {
   return typeof name === "string" && ROOM_NAME_RE.test(name);

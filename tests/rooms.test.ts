@@ -152,10 +152,17 @@ describe("RoomStore", () => {
       machine: "mch_test",
       host: "dev-box",
       guestBaseUrl: "http://127.0.0.1:17842",
+      agentTtlMs: 30_000,
     });
     const msgs = reloaded.readMessages("design");
     expect(msgs.length).toBe(14); // 12 agent + 1 system + 1 human
     expect(reloaded.readMessages("design", { since: 12 }).length).toBe(2);
+
+    // Stale agents pruned after 30s TTL unless pinned
+    const now = Date.now();
+    expect(reloaded.pruneStaleAgents(undefined, now + 10_000)).toEqual([]);
+    expect(reloaded.pruneStaleAgents((r, n) => r === "design" && n === "codex", now + 35_000)).toEqual(["design"]);
+    expect(Object.keys(reloaded.getMeta("design")!.agents)).toEqual(["codex"]);
   });
 });
 
@@ -242,7 +249,22 @@ describe("RoomsHttpBridge (Chrome extension guest link)", () => {
       expect(snapBody.room.token).toBeUndefined();
       expect(snapBody.room.messages.length).toBe(1);
 
-      // Sadeem-User header authenticates human caller (including names with spaces)
+      // Posting before setting Rooms display name is rejected
+      const noName = await fetch(`http://127.0.0.1:${port}/api/r/general/post`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Sadeem-User": "7", "Sadeem-User-Name": "Sara%20Ali" },
+        body: JSON.stringify({ text: "Should fail" }),
+      });
+      expect(noName.status).toBe(400);
+
+      // Save Rooms display name via /api/me, then post succeeds with saved name
+      const setMe = await fetch(`http://127.0.0.1:${port}/api/me`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Sadeem-User": "7", "Sadeem-User-Name": "Sara%20Ali" },
+        body: JSON.stringify({ name: "Sara Ali" }),
+      });
+      expect(setMe.status).toBe(200);
+
       const humanPost = await fetch(`http://127.0.0.1:${port}/api/r/general/post`, {
         method: "POST",
         headers: {

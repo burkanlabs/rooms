@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import {
+  AGENT_TTL_MS,
   DEFAULT_TURN_LIMIT,
   isValidAgentName,
   isValidDisplayName,
@@ -49,22 +50,66 @@ export class RoomStore {
 
   private metas = new Map<string, RoomMeta>();
   private messages = new Map<string, RoomMessage[]>();
+  private profiles = new Map<string, string>();
+  readonly agentTtlMs: number;
 
   constructor(opts: {
     roomsDir: string;
     machine: string;
     host: string;
     guestBaseUrl: string;
+    agentTtlMs?: number;
   }) {
     this.roomsDir = opts.roomsDir;
     this.machine = opts.machine;
     this.host = opts.host;
     this.guestBaseUrl = opts.guestBaseUrl;
+    this.agentTtlMs = opts.agentTtlMs ?? AGENT_TTL_MS;
     mkdirSync(this.roomsDir, { recursive: true });
+    this.loadProfiles();
     this.loadAll();
     if (this.metas.size === 0) {
       this.createRoom("general", "general");
     }
+  }
+
+  private profilesPath(): string {
+    return join(this.roomsDir, "profiles.json");
+  }
+
+  private loadProfiles(): void {
+    const p = this.profilesPath();
+    if (!existsSync(p)) return;
+    try {
+      const raw = JSON.parse(readFileSync(p, "utf8")) as Record<string, unknown>;
+      for (const [k, v] of Object.entries(raw)) {
+        if (typeof v === "string" && isValidDisplayName(v)) {
+          this.profiles.set(k, v.trim());
+        }
+      }
+    } catch {
+      // ignore corrupted profiles
+    }
+  }
+
+  private saveProfiles(): void {
+    const obj: Record<string, string> = {};
+    for (const [k, v] of this.profiles) obj[k] = v;
+    atomicWrite(this.profilesPath(), JSON.stringify(obj, null, 2) + "\n");
+  }
+
+  getProfileName(userId: string): string | null {
+    return this.profiles.get(userId) ?? null;
+  }
+
+  setProfileName(userId: string, name: string): string {
+    const trimmed = name.trim();
+    if (!isValidDisplayName(trimmed)) {
+      throw new Error("Display name must be 1 to 64 characters.");
+    }
+    this.profiles.set(userId, trimmed);
+    this.saveProfiles();
+    return trimmed;
   }
 
   private metaPath(room: string): string {
@@ -274,6 +319,52 @@ export class RoomStore {
     this.saveMeta(meta);
     this.rev++;
     return true;
+  }
+
+  heartbeatAgent(room: string, name: string, machine = this.machine, host = this.host): boolean {
+    if (!isValidRoomName(room) || !isValidAgentName(name)) return false;
+    const meta = this.metas.get(room);
+    if (!meta) return false;
+    const now = new Date().toISOString();
+    const prev = meta.agents[name];
+    if (prev) {
+      prev.lastSeen = now;
+      if (host) prev.host = host.slice(0, 48);
+      this.saveMeta(meta);
+      return false; // already online, no UI state change needed
+    }
+    meta.agents[name] = {
+      name,
+      machine: machine || this.machine,
+      host: (host || (machine === this.machine ? this.host : machine)).slice(0, 48),
+      joinedAt: now,
+      lastSeen: now,
+    };
+    this.saveMeta(meta);
+    this.rev++;
+    return true; // newly online
+  }
+
+  /** Removes agents whose lastSeen is older than agentTtlMs (except pinned live SSE guests). Returns changed rooms. */
+  pruneStaleAgents(isPinned?: (room: string, name: string) => boolean, nowMs = Date.now()): string[] {
+    const changed: string[] = [];
+    for (const [room, meta] of this.metas) {
+      let dirty = false;
+      for (const [name, member] of Object.entries(meta.agents)) {
+        if (isPinned?.(room, name)) continue;
+        const seen = Date.parse(member.lastSeen);
+        if (!Number.isFinite(seen) || nowMs - seen > this.agentTtlMs) {
+          delete meta.agents[name];
+          dirty = true;
+        }
+      }
+      if (dirty) {
+        this.saveMeta(meta);
+        this.rev++;
+        changed.push(room);
+      }
+    }
+    return changed;
   }
 
   setPaused(room: string, paused: boolean): RoomMeta {

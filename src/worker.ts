@@ -174,6 +174,17 @@ async function handleCommand(ev: SadeemEvent): Promise<void> {
         break;
       }
 
+      case "rooms.cmd.ping": {
+        const room = String(data.room || "").trim();
+        const asName = String(data.as || "").trim();
+        const newlyOnline = store.heartbeatAgent(room, asName, senderMachine, senderHost);
+        if (newlyOnline) {
+          http.broadcastState(room);
+          await sadeemPub("rooms.changed", { rev: store.rev, room });
+        }
+        break;
+      }
+
       case "rooms.cmd.post": {
         const room = String(data.room || "").trim();
         const from = String(data.from || "").trim();
@@ -282,8 +293,17 @@ function startSub(): void {
 
 startSub();
 
+const pruneTimer = setInterval(() => {
+  const changedRooms = store.pruneStaleAgents((room, name) => http.hasGuestClient(room, name));
+  for (const room of changedRooms) {
+    http.broadcastState(room);
+    void sadeemPub("rooms.changed", { rev: store.rev, room });
+  }
+}, 5000);
+
 function shutdown(): void {
   stopped = true;
+  clearInterval(pruneTimer);
   sub?.stop();
   http.stop();
   process.exit(0);

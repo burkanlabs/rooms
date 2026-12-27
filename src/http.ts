@@ -31,11 +31,11 @@ export interface HttpBridgeHooks {
 }
 
 function decodeHeaderName(raw: string | null): string {
-  if (!raw) return "User";
+  if (!raw) return "";
   try {
-    return decodeURIComponent(raw).trim() || "User";
+    return decodeURIComponent(raw).trim();
   } catch {
-    return raw.trim() || "User";
+    return raw.trim();
   }
 }
 
@@ -103,6 +103,13 @@ export class RoomsHttpBridge {
       }
     }
     this.servers = [];
+  }
+
+  hasGuestClient(room: string, asName: string): boolean {
+    for (const c of this.clients) {
+      if (c.room === room && c.asName === asName) return true;
+    }
+    return false;
   }
 
   broadcastMessage(room: string, msg: RoomMessage): void {
@@ -178,13 +185,48 @@ export class RoomsHttpBridge {
       return this.serveStatic("index.html", "text/html; charset=utf-8");
     }
 
+    // Profile display name (Sadeem app users)
+    if (path === "/api/me") {
+      if (!caller) return this.json({ ok: false, error: "Sign in via Sadeem." }, 403);
+      if (req.method === "GET") {
+        const saved = this.store.getProfileName(caller.userId);
+        return this.json({
+          ok: true,
+          me: {
+            userId: caller.userId,
+            name: saved ?? caller.name,
+            needsName: saved === null,
+          },
+        });
+      }
+      if (req.method === "POST") {
+        let body: { name?: string };
+        try {
+          body = (await req.json()) as { name?: string };
+        } catch {
+          return this.json({ ok: false, error: "Invalid JSON." }, 400);
+        }
+        try {
+          const saved = this.store.setProfileName(caller.userId, String(body.name || ""));
+          return this.json({ ok: true, me: { userId: caller.userId, name: saved, needsName: false } });
+        } catch (err) {
+          return this.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 400);
+        }
+      }
+    }
+
     // Room list & creation (Sadeem app users)
     if (path === "/api/rooms") {
       if (!caller) return this.json({ ok: false, error: "Sign in via Sadeem." }, 403);
       if (req.method === "GET") {
+        const saved = this.store.getProfileName(caller.userId);
         return this.json({
           ok: true,
-          me: caller,
+          me: {
+            userId: caller.userId,
+            name: saved ?? caller.name,
+            needsName: saved === null,
+          },
           guestBaseUrl: this.store.guestBaseUrl,
           rooms: this.store.listRooms(caller.userId),
         });
@@ -324,9 +366,16 @@ export class RoomsHttpBridge {
         } catch {
           return this.json({ ok: false, error: "Invalid JSON." }, 400);
         }
-        const from = isSadeemUser
-          ? caller!.name
-          : (body.from || url.searchParams.get("as") || "guest").trim();
+        let from: string;
+        if (isSadeemUser) {
+          const saved = this.store.getProfileName(caller!.userId);
+          if (!saved) {
+            return this.json({ ok: false, error: "Set your display name first." }, 400);
+          }
+          from = saved;
+        } else {
+          from = (body.from || url.searchParams.get("as") || "guest").trim();
+        }
         const kind: MessageKind = isSadeemUser ? "human" : "agent";
         const text = (body.text || "").trim();
         try {
