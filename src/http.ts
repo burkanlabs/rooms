@@ -21,6 +21,7 @@ const encoder = new TextEncoder();
 export interface HttpBridgeHooks {
   onCreate: (room: string, title?: string, ownerId?: string, visibility?: RoomVisibility) => Promise<{ id: string; title: string }>;
   onDelete: (room: string, userId: string) => Promise<boolean>;
+  onClear: (room: string) => Promise<boolean>;
   onRotate: (room: string) => Promise<string>;
   onPost: (room: string, from: string, kind: MessageKind, text: string) => Promise<RoomMessage>;
   onJoin: (room: string, asName: string) => Promise<void>;
@@ -130,6 +131,16 @@ export class RoomsHttpBridge {
         this.clients.delete(c);
       }
     }
+    // Notify Sadeem app clients viewing other rooms so unread dots update live
+    const ping = encoder.encode(`event: rooms\ndata: {"room":${JSON.stringify(room)}}\n\n`);
+    for (const c of this.clients) {
+      if (!c.includeToken || c.room === room) continue;
+      try {
+        c.controller.enqueue(ping);
+      } catch {
+        this.clients.delete(c);
+      }
+    }
   }
 
   private serveStatic(filename: string, contentType: string): Response {
@@ -212,7 +223,7 @@ export class RoomsHttpBridge {
     }
 
     // Room JSON API (works for both Sadeem-User and guest token ?k=)
-    const apiMatch = path.match(/^\/api\/r\/([^/]+)(?:\/(events|post|join|pause|visibility|rotate))?$/);
+    const apiMatch = path.match(/^\/api\/r\/([^/]+)(?:\/(events|post|join|leave|pause|visibility|rotate|clear|export\.md))?$/);
     if (apiMatch) {
       const room = decodeURIComponent(apiMatch[1]);
       const action = apiMatch[2] ?? "";
@@ -364,6 +375,39 @@ export class RoomsHttpBridge {
         } catch (err) {
           return this.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 403);
         }
+      }
+
+      if (action === "clear" && req.method === "POST") {
+        if (!isSadeemUser) return this.json({ ok: false, error: "Forbidden." }, 403);
+        const cleared = await this.hooks.onClear(room);
+        return this.json({ ok: true, cleared });
+      }
+
+      if (action === "export.md" && req.method === "GET") {
+        const md = this.store.exportMarkdown(room);
+        if (md === null) return new Response("Not found", { status: 404 });
+        return new Response(md, {
+          headers: {
+            "Content-Type": "text/markdown; charset=utf-8",
+            "Content-Disposition": `attachment; filename="${room}.md"`,
+            "Cache-Control": "no-store",
+          },
+        });
+      }
+
+      if (action === "leave" && req.method === "POST") {
+        let body: { as?: string };
+        try {
+          body = (await req.json()) as { as?: string };
+        } catch {
+          return this.json({ ok: false, error: "Invalid JSON." }, 400);
+        }
+        const asName = (body.as || url.searchParams.get("as") || "").trim();
+        if (!isValidAgentName(asName)) {
+          return this.json({ ok: false, error: "Invalid agent name." }, 400);
+        }
+        await this.hooks.onLeave(room, asName);
+        return this.json({ ok: true });
       }
 
       if (action === "join" && req.method === "POST") {

@@ -40,6 +40,7 @@ export interface RoomSummary {
   ownerId?: string;
   visibility: RoomVisibility;
   count: number;
+  lastSeq: number;
   paused: boolean;
   agentTurns: number;
   turnLimit: number;

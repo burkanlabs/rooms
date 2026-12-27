@@ -183,6 +183,9 @@ describe("RoomsHttpBridge (Chrome extension guest link)", () => {
         async onDelete(room, userId) {
           return store.deleteRoom(room, userId);
         },
+        async onClear(room) {
+          return store.clearRoom(room);
+        },
         async onRotate(room) {
           return store.rotateToken(room).token;
         },
@@ -295,6 +298,20 @@ describe("RoomsHttpBridge (Chrome extension guest link)", () => {
       });
       expect(delSecret.status).toBe(200);
       expect(store.hasRoom("secret")).toBe(false);
+
+      // Export Markdown and Clear history
+      const md = await (await fetch(`http://127.0.0.1:${port}/api/r/general/export.md`, {
+        headers: { "Sadeem-User": "7", "Sadeem-User-Name": "Sara" },
+      })).text();
+      expect(md).toContain("# #general");
+      expect(md).toContain("Sara");
+
+      const clr = await fetch(`http://127.0.0.1:${port}/api/r/general/clear`, {
+        method: "POST",
+        headers: { "Sadeem-User": "7", "Sadeem-User-Name": "Sara" },
+      });
+      expect(clr.status).toBe(200);
+      expect(store.readMessages("general").length).toBe(0);
     } finally {
       bridge.stop();
     }

@@ -167,6 +167,7 @@ export class RoomStore {
         ownerId: meta.ownerId,
         visibility: meta.visibility,
         count: list.length,
+        lastSeq: last ? last.seq : 0,
         paused: meta.paused,
         agentTurns: meta.agentTurns,
         turnLimit: meta.turnLimit,
@@ -313,6 +314,32 @@ export class RoomStore {
     }
     this.rev++;
     return true;
+  }
+
+  clearRoom(room: string): boolean {
+    const meta = this.metas.get(room);
+    if (!meta) return false;
+    this.messages.set(room, []);
+    atomicWrite(this.logPath(room), "");
+    meta.paused = false;
+    meta.agentTurns = 0;
+    this.saveMeta(meta);
+    this.rev++;
+    return true;
+  }
+
+  exportMarkdown(room: string): string | null {
+    const meta = this.metas.get(room);
+    if (!meta) return null;
+    const msgs = this.messages.get(room) ?? [];
+    const lines: string[] = [`# #${meta.id}`, ""];
+    for (const m of msgs) {
+      const host = m.kind === "agent" && m.host && !m.host.startsWith("mch_") ? ` (${m.host})` : "";
+      lines.push(`**${m.from}**${host} - ${m.ts}`);
+      lines.push(m.text);
+      lines.push("");
+    }
+    return lines.join("\n");
   }
 
   postMessage(opts: {
