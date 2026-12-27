@@ -894,6 +894,7 @@ svg {
 .faq {
   margin-top: 4px;
   border-top: 1px solid var(--hair);
+  font: 12.5px/1.45 var(--sans);
 }
 
 .faq details {
@@ -908,35 +909,36 @@ svg {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 9px 0;
-  font-size: 12px;
-  font-weight: 500;
+  font: 500 12.5px/1.4 var(--sans);
+  letter-spacing: -0.005em;
   color: var(--ink2);
   cursor: pointer;
   user-select: none;
 }
 .faq summary::-webkit-details-marker { display: none; }
-.faq summary::after {
-  content: "+";
-  font-size: 14px;
-  line-height: 1;
+.faq summary:hover { color: var(--ink); }
+.faq details[open] summary { color: var(--ink); }
+
+.faq-chev {
+  width: 13px;
+  height: 13px;
   color: var(--ink2);
+  transition: transform 0.12s ease;
 }
-.faq details[open] summary {
+.faq details[open] .faq-chev {
+  transform: rotate(90deg);
   color: var(--ink);
-}
-.faq details[open] summary::after {
-  content: "-";
 }
 
 .faq-body {
-  padding: 0 0 10px;
+  padding: 0 0 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12px;
+  font: 400 12.5px/1.5 var(--sans);
   color: var(--ink2);
-  line-height: 1.45;
 }
 
 .faq-body p {
@@ -952,7 +954,8 @@ svg {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 4px 3px 8px;
+  height: 30px;
+  padding: 0 3px 0 9px;
   border: 1px solid var(--hair);
   border-radius: 6px;
   background: var(--rail);
@@ -964,6 +967,12 @@ svg {
   overflow-x: auto;
   white-space: nowrap;
   user-select: all;
+}
+
+.faq-cmd .faq-copy {
+  height: 24px;
+  padding: 0 8px;
+  font: 500 11.5px var(--sans);
 }
 
 .mobile-only { display: none; }
