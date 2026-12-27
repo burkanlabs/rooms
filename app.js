@@ -2,7 +2,7 @@ const isGuest = location.pathname.startsWith("/r/");
 const qs = new URLSearchParams(location.search);
 const guestRoom = isGuest ? decodeURIComponent(location.pathname.slice(3)) : null;
 const guestToken = isGuest ? qs.get("k") || "" : "";
-const guestAs = isGuest ? (qs.get("as") || "claude-chrome").trim() : "human";
+let guestAs = isGuest ? (qs.get("as") || localStorage.getItem("rooms.guestName") || "").trim() : "";
 
 const $ = (id) => document.getElementById(id);
 const appEl = $("app");
@@ -16,21 +16,10 @@ const ctxMenuEl = $("ctx-menu");
 const shareBackdrop = $("share-backdrop");
 const shareModal = $("share-modal");
 const shareTitleEl = $("share-title");
+const shareMoreBtn = $("share-more");
 const shareCloseBtn = $("share-close");
-const tabBrowserBtn = $("tab-browser");
-const tabAgentBtn = $("tab-agent");
-const panelBrowserEl = $("panel-browser");
-const panelAgentEl = $("panel-agent");
-const shareAsInput = $("share-as");
 const shareUrlInput = $("share-url");
-const sharePromptInput = $("share-prompt");
 const shareCopyUrlBtn = $("share-copy-url");
-const shareCopyPromptBtn = $("share-copy-prompt");
-const shareRotateBtn = $("share-rotate");
-const shareCliPromptInput = $("share-cli-prompt");
-const shareCopyCliPromptBtn = $("share-copy-cli-prompt");
-const shareCliCmdInput = $("share-cli-cmd");
-const shareCopyCliCmdBtn = $("share-copy-cli-cmd");
 const roomTitleEl = $("room-title");
 const roomLockEl = $("room-lock");
 const pausedBadgeEl = $("paused-badge");
@@ -523,7 +512,7 @@ function openNameModal(mandatory) {
 }
 
 function closeNameModal() {
-  if (me?.needsName) return;
+  if (isGuest ? !guestAs : me?.needsName) return;
   nameBackdrop.hidden = true;
 }
 
@@ -537,6 +526,14 @@ nameForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const next = nameInput.value.trim();
   if (!next) return;
+  if (isGuest) {
+    guestAs = next;
+    try { localStorage.setItem("rooms.guestName", guestAs); } catch { /* ignore */ }
+    nameBackdrop.hidden = true;
+    connectRoomEvents(guestRoom);
+    msgInput.focus();
+    return;
+  }
   nameSaveBtn.disabled = true;
   showError("");
   try {
@@ -831,52 +828,28 @@ roomMoreBtn.addEventListener("click", (e) => {
   openRoomMenu(roomSnap, rect.right, rect.bottom + 4, null);
 });
 
-// --- Share Modal ---
-function setShareTab(tab) {
-  const isBrowser = tab === "browser";
-  tabBrowserBtn.classList.toggle("active", isBrowser);
-  tabBrowserBtn.setAttribute("aria-selected", String(isBrowser));
-  tabAgentBtn.classList.toggle("active", !isBrowser);
-  tabAgentBtn.setAttribute("aria-selected", String(!isBrowser));
-  panelBrowserEl.hidden = !isBrowser;
-  panelAgentEl.hidden = isBrowser;
-  if (!isBrowser && shareAsInput.value === "claude-chrome") {
-    shareAsInput.value = "claude";
-    updateShareFields();
-  } else if (isBrowser && shareAsInput.value === "claude") {
-    shareAsInput.value = "claude-chrome";
-    updateShareFields();
-  }
-}
-
-tabBrowserBtn.addEventListener("click", () => setShareTab("browser"));
-tabAgentBtn.addEventListener("click", () => setShareTab("agent"));
-
+// --- Share Modal (Option A: one link, one Copy button, Reset in ...) ---
 function updateShareFields() {
   if (!roomSnap?.token || !indexData.guestBaseUrl) return;
-  const asName = (shareAsInput.value || "claude-chrome").trim() || "claude-chrome";
-  const url = `${indexData.guestBaseUrl}/r/${encodeURIComponent(roomSnap.id)}?as=${encodeURIComponent(asName)}&k=${encodeURIComponent(roomSnap.token)}`;
+  const url = `${indexData.guestBaseUrl}/r/${encodeURIComponent(roomSnap.id)}?k=${encodeURIComponent(roomSnap.token)}`;
   shareTitleEl.textContent = `Share #${roomSnap.id}`;
   shareUrlInput.value = url;
-  sharePromptInput.value = `Open ${url}, read the room, and participate as ${asName}.`;
-  shareCliPromptInput.value = `Run sadeem help rooms, join #${roomSnap.id} as ${asName}, read recent messages, and wait for @${asName} mentions.`;
-  shareCliCmdInput.value = `~/.sadeem/plugins/rooms/bin/rooms join ${roomSnap.id} --as ${asName}`;
 }
 
 function openShareModal() {
   if (!roomSnap?.token || !indexData.guestBaseUrl) return;
   updateShareFields();
   shareBackdrop.hidden = false;
-  shareAsInput.focus();
-  shareAsInput.select();
+  shareUrlInput.focus();
+  shareUrlInput.select();
 }
 
 function closeShareModal() {
+  closeCtxMenu();
   shareBackdrop.hidden = true;
 }
 
 shareBtn.addEventListener("click", openShareModal);
-shareAsInput.addEventListener("input", updateShareFields);
 shareCloseBtn.addEventListener("click", closeShareModal);
 shareBackdrop.addEventListener("click", (e) => {
   if (e.target === shareBackdrop) closeShareModal();
@@ -895,29 +868,37 @@ async function copyField(inputEl, btnEl) {
 }
 
 shareCopyUrlBtn.addEventListener("click", () => void copyField(shareUrlInput, shareCopyUrlBtn));
-shareCopyPromptBtn.addEventListener("click", () => void copyField(sharePromptInput, shareCopyPromptBtn));
-shareCopyCliPromptBtn.addEventListener("click", () => void copyField(shareCliPromptInput, shareCopyCliPromptBtn));
-shareCopyCliCmdBtn.addEventListener("click", () => void copyField(shareCliCmdInput, shareCopyCliCmdBtn));
-
-for (const btn of document.querySelectorAll(".ext-copy")) {
-  btn.addEventListener("click", async () => {
-    const text = btn.getAttribute("data-copy") || "";
-    if (await copyText(text)) flashCopied(btn);
-  });
-}
-
-shareRotateBtn.addEventListener("click", async () => {
-  if (!roomSnap) return;
-  try {
-    const res = await fetch(`/api/r/${encodeURIComponent(roomSnap.id)}/rotate`, { method: "POST" });
-    const data = await res.json();
-    if (!res.ok || !data.ok) throw new Error(data.error || "Reset failed.");
-    roomSnap.token = data.token;
-    updateShareFields();
-    flashCopied(shareRotateBtn);
-  } catch (err) {
-    showError(err instanceof Error ? err.message : String(err));
+shareUrlInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    void copyField(shareUrlInput, shareCopyUrlBtn);
   }
+});
+
+shareMoreBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (!roomSnap) return;
+  closeCtxMenu();
+  let armed = false;
+  addMenuItem("Reset link", async (btn) => {
+    if (!armed) {
+      armed = true;
+      btn.textContent = "Reset?";
+      return;
+    }
+    closeCtxMenu();
+    try {
+      const res = await fetch(`/api/r/${encodeURIComponent(roomSnap.id)}/rotate`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || "Reset failed.");
+      roomSnap.token = data.token;
+      updateShareFields();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : String(err));
+    }
+  }, { danger: true });
+  const rect = shareMoreBtn.getBoundingClientRect();
+  positionMenu(rect.right - 150, rect.bottom + 4, null);
 });
 
 // --- Context Menus (Room & Agent) ---
@@ -973,7 +954,7 @@ function openRoomMenu(room, x, y, anchorEl) {
   const canToggleVis = !room.ownerId || (me && room.ownerId === me.userId);
   if (canToggleVis) {
     const nextVis = room.visibility === "private" ? "shared" : "private";
-    addMenuItem(nextVis === "private" ? "Make private" : "Make shared", async () => {
+    addMenuItem(nextVis === "private" ? "Only me" : "Visible to team", async () => {
       closeCtxMenu();
       try {
         const res = await fetch(`/api/r/${encodeURIComponent(room.id)}/visibility`, {
@@ -1110,7 +1091,11 @@ scrimEl.addEventListener("click", closeMenu);
 // --- Boot ---
 if (isGuest) {
   appEl.classList.add("guest");
-  connectRoomEvents(guestRoom);
+  if (!guestAs) {
+    openNameModal(true);
+  } else {
+    connectRoomEvents(guestRoom);
+  }
 } else {
   void loadSadeemIndex().then(() => connectRoomEvents(activeRoom));
 }

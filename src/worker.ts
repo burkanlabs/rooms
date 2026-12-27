@@ -21,7 +21,7 @@ const machine = readMachineId();
 const hostName = readHostName();
 const tsIp = process.env.ROOMS_HOST || detectTailscaleIp();
 const bindHosts = tsIp ? ["127.0.0.1", tsIp] : ["127.0.0.1"];
-const guestBaseUrl = `http://${tsIp || "127.0.0.1"}:${PORT}`;
+const guestBaseUrl = (process.env.ROOMS_BASE_URL || `http://${tsIp || "127.0.0.1"}:${PORT}`).replace(/\/$/, "");
 
 const store = new RoomStore({
   roomsDir: ROOMS_DIR,

@@ -745,7 +745,7 @@ svg {
 /* ---- Context Menu ---- */
 .menu {
   position: fixed;
-  z-index: 50;
+  z-index: 70;
   min-width: 172px;
   padding: 4px;
   border: 1px solid var(--hair);
@@ -815,45 +815,29 @@ svg {
   justify-content: space-between;
 }
 
+.modal-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .modal-title {
   margin: 0;
   font-size: 13.5px;
   font-weight: 600;
 }
 
-.modal-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 8px 16px 0;
-  border-bottom: 1px solid var(--hair);
-}
-
-.tab-btn {
-  height: 32px;
-  padding: 0 10px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--ink2);
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-.tab-btn:hover { color: var(--ink); }
-.tab-btn.active {
-  color: var(--ink);
-  border-bottom-color: var(--ink);
-}
-
 .modal-body {
   padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
-.tab-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+.share-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink2);
 }
 
 .field {
@@ -862,29 +846,10 @@ svg {
   gap: 6px;
 }
 
-.field-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .field label {
   font-size: 12px;
   font-weight: 500;
   color: var(--ink2);
-}
-
-.link-action {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--ink2);
-  padding: 2px 4px;
-  border-radius: 4px;
-}
-.link-action:hover {
-  color: var(--ink);
-  background: var(--hover);
 }
 
 .field-row {
@@ -893,14 +858,11 @@ svg {
   gap: 8px;
 }
 
-.field-row-top {
-  align-items: flex-start;
-}
-
 .field input,
-.field textarea {
+.field-row input {
   width: 100%;
   min-width: 0;
+  height: 34px;
   padding: 0 10px;
   border: 1px solid var(--hair);
   border-radius: 7px;
@@ -910,87 +872,23 @@ svg {
   transition: border-color 0.12s;
 }
 
-.field-row input,
-.field-row textarea {
+.field-row input {
   flex: 1;
   width: auto;
   font: 12px var(--mono);
   background: var(--rail);
-  color: var(--ink2);
-}
-
-.field input {
-  height: 34px;
-}
-
-.field textarea {
-  padding: 8px 10px;
-  resize: none;
-  line-height: 1.45;
+  color: var(--ink);
 }
 
 .field input:focus,
-.field textarea:focus {
+.field-row input:focus {
   outline: none;
   border-color: var(--ink2);
-  color: var(--ink);
 }
 
-.btn-outline {
+.field-row .btn-send {
   height: 34px;
-  min-width: 66px;
-  padding: 0 12px;
-  border: 1px solid var(--hair);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  flex: none;
-}
-.btn-outline:hover { background: var(--hover); }
-
-.share-ext {
-  border-top: 1px solid var(--hair);
-  padding-top: 12px;
-  font-size: 12px;
-  color: var(--ink2);
-}
-
-.share-ext summary {
-  cursor: pointer;
-  font-weight: 500;
-  color: var(--ink2);
-  user-select: none;
-}
-.share-ext summary:hover { color: var(--ink); }
-
-.ext-list {
-  margin-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.ext-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 4px 4px 9px;
-  border: 1px solid var(--hair);
-  border-radius: 6px;
-  background: var(--rail);
-}
-
-.ext-row code {
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  white-space: nowrap;
-  font: 11.5px var(--mono);
-  color: var(--ink);
-  user-select: all;
+  min-width: 82px;
 }
 
 .mobile-only { display: none; }

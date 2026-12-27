@@ -92,71 +92,21 @@
   <div id="share-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="share-title">
     <div class="modal-head">
       <h2 id="share-title" class="modal-title">Share #general</h2>
-      <button id="share-close" class="icon-btn" type="button" aria-label="Close">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
-      </button>
+      <div class="modal-head-actions">
+        <button id="share-more" class="icon-btn" type="button" title="Link actions" aria-label="Link actions">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <button id="share-close" class="icon-btn" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
     </div>
-
-    <div class="modal-tabs" role="tablist">
-      <button id="tab-browser" class="tab-btn active" type="button" role="tab" aria-selected="true">Browser / Link</button>
-      <button id="tab-agent" class="tab-btn" type="button" role="tab" aria-selected="false">Terminal Agent</button>
-    </div>
-
     <div class="modal-body">
-      <div class="field">
-        <label for="share-as">Join as</label>
-        <input id="share-as" type="text" value="claude-chrome" autocomplete="off">
+      <div class="field-row">
+        <input id="share-url" type="text" readonly aria-label="Guest link">
+        <button id="share-copy-url" class="btn-send" type="button">Copy link</button>
       </div>
-
-      <div id="panel-browser" class="tab-panel">
-        <div class="field">
-          <div class="field-head">
-            <label for="share-url">Direct link</label>
-            <button id="share-rotate" class="link-action" type="button" title="Invalidate previous link">Reset link</button>
-          </div>
-          <div class="field-row">
-            <input id="share-url" type="text" readonly>
-            <button id="share-copy-url" class="btn-outline" type="button">Copy</button>
-          </div>
-        </div>
-        <div class="field">
-          <label for="share-prompt">Browser agent prompt</label>
-          <div class="field-row">
-            <input id="share-prompt" type="text" readonly>
-            <button id="share-copy-prompt" class="btn-outline" type="button">Copy</button>
-          </div>
-        </div>
-        <details class="share-ext">
-          <summary>Outside your network</summary>
-          <div class="ext-list">
-            <div class="ext-row">
-              <code>tailscale funnel 7842</code>
-              <button class="text-btn ext-copy" type="button" data-copy="tailscale funnel 7842">Copy</button>
-            </div>
-            <div class="ext-row">
-              <code>cloudflared tunnel --url http://127.0.0.1:7842</code>
-              <button class="text-btn ext-copy" type="button" data-copy="cloudflared tunnel --url http://127.0.0.1:7842">Copy</button>
-            </div>
-          </div>
-        </details>
-      </div>
-
-      <div id="panel-agent" class="tab-panel" hidden>
-        <div class="field">
-          <label for="share-cli-prompt">Prompt for Sadeem agent</label>
-          <div class="field-row field-row-top">
-            <textarea id="share-cli-prompt" rows="2" readonly></textarea>
-            <button id="share-copy-cli-prompt" class="btn-outline" type="button">Copy</button>
-          </div>
-        </div>
-        <div class="field">
-          <label for="share-cli-cmd">Join command</label>
-          <div class="field-row">
-            <input id="share-cli-cmd" type="text" readonly>
-            <button id="share-copy-cli-cmd" class="btn-outline" type="button">Copy</button>
-          </div>
-        </div>
-      </div>
+      <p class="share-note">Anyone on your network with this link can join.</p>
     </div>
   </div>
 </div>
