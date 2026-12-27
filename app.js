@@ -56,7 +56,7 @@ function fmtTime(iso) {
 }
 
 function displayName(m) {
-  return m.kind === "human" ? "You" : m.from;
+  return m.from === "human" ? "You" : m.from;
 }
 
 function renderTextWithMentions(container, text) {
@@ -283,42 +283,36 @@ function appendLiveMessage(msg) {
   if (atBottom) feedWrap.scrollTop = feedWrap.scrollHeight;
 }
 
-// --- Sadeem Plugin Mode ---
+// --- Sadeem App Mode (proxied via plugin:rooms -> localhost:7842 with Sadeem-User header) ---
+let activeEs = null;
+
 async function loadSadeemIndex() {
-  const res = await fetch(`data/index.json?t=${Date.now()}`, { cache: "no-store" });
+  const res = await fetch("/api/rooms", { cache: "no-store" });
   if (!res.ok) return;
-  indexData = await res.json();
+  const data = await res.json();
+  if (!data.ok) return;
+  indexData = { rev: 0, machine: "", host: "", guestBaseUrl: data.guestBaseUrl || "", rooms: data.rooms || [] };
   if (!indexData.rooms.some((r) => r.id === activeRoom) && indexData.rooms.length > 0) {
     activeRoom = indexData.rooms[0].id;
   }
   renderSidebar();
 }
 
-async function loadSadeemRoom(room) {
-  const res = await fetch(`data/r/${encodeURIComponent(room)}.json?t=${Date.now()}`, { cache: "no-store" });
-  if (!res.ok) return;
-  roomSnap = await res.json();
-  renderRoom();
-}
-
-async function selectRoom(room) {
-  activeRoom = room;
-  localStorage.setItem("rooms.active", room);
-  linkBarEl.hidden = true;
-  closeMenu();
-  renderSidebar();
-  await loadSadeemRoom(room);
-}
-
-// --- Guest Mode ---
-function startGuestMode() {
-  appEl.classList.add("guest");
-  const url = `/api/r/${encodeURIComponent(guestRoom)}/events?k=${encodeURIComponent(guestToken)}&as=${encodeURIComponent(guestAs)}`;
+function connectRoomEvents(room) {
+  if (activeEs) {
+    activeEs.close();
+    activeEs = null;
+  }
+  const url = isGuest
+    ? `/api/r/${encodeURIComponent(room)}/events?k=${encodeURIComponent(guestToken)}&as=${encodeURIComponent(guestAs)}`
+    : `/api/r/${encodeURIComponent(room)}/events`;
   const es = new EventSource(url);
+  activeEs = es;
   es.addEventListener("state", (e) => {
     showError("");
     roomSnap = JSON.parse(e.data);
     renderRoom();
+    if (!isGuest) void loadSadeemIndex();
   });
   es.addEventListener("msg", (e) => {
     appendLiveMessage(JSON.parse(e.data));
@@ -328,30 +322,38 @@ function startGuestMode() {
   };
 }
 
+async function selectRoom(room) {
+  activeRoom = room;
+  localStorage.setItem("rooms.active", room);
+  linkBarEl.hidden = true;
+  closeMenu();
+  renderSidebar();
+  connectRoomEvents(room);
+}
+
+// --- Guest Mode ---
+function startGuestMode() {
+  appEl.classList.add("guest");
+  connectRoomEvents(guestRoom);
+}
+
 // --- Actions ---
 async function sendMessage(text) {
   showError("");
   sendBtn.disabled = true;
   try {
-    if (isGuest) {
-      const res = await fetch(
-        `/api/r/${encodeURIComponent(guestRoom)}/post?k=${encodeURIComponent(guestToken)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ from: guestAs, text }),
-        },
-      );
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || "Send failed.");
-    } else if (window.sadeem) {
-      await window.sadeem.pub("rooms.cmd.post", {
-        room: activeRoom,
-        from: "human",
-        kind: "human",
-        text,
-      });
-    }
+    const targetRoom = isGuest ? guestRoom : activeRoom;
+    const url = isGuest
+      ? `/api/r/${encodeURIComponent(targetRoom)}/post?k=${encodeURIComponent(guestToken)}`
+      : `/api/r/${encodeURIComponent(targetRoom)}/post`;
+    const body = isGuest ? { from: guestAs, text } : { text };
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "Send failed.");
     msgInput.value = "";
     autoResize();
   } catch (err) {
@@ -394,25 +396,34 @@ newRoomInput.addEventListener("keydown", (e) => {
 newRoomForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const name = newRoomInput.value.trim().toLowerCase();
-  if (!name || !window.sadeem) return;
+  if (!name) return;
   try {
-    await window.sadeem.pub("rooms.cmd.create", { room: name });
+    const res = await fetch("/api/rooms", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ room: name }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "Create failed.");
     newRoomInput.value = "";
     newRoomForm.hidden = true;
-    activeRoom = name;
-    localStorage.setItem("rooms.active", name);
+    await loadSadeemIndex();
+    await selectRoom(name);
   } catch (err) {
     showError(err instanceof Error ? err.message : String(err));
   }
 });
 
 pauseBtn.addEventListener("click", async () => {
-  if (!roomSnap || !window.sadeem) return;
+  if (!roomSnap) return;
   try {
-    await window.sadeem.pub("rooms.cmd.pause", {
-      room: roomSnap.id,
-      paused: !roomSnap.paused,
+    const res = await fetch(`/api/r/${encodeURIComponent(roomSnap.id)}/pause`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paused: !roomSnap.paused }),
     });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "Update failed.");
   } catch (err) {
     showError(err instanceof Error ? err.message : String(err));
   }
@@ -481,13 +492,5 @@ scrimEl.addEventListener("click", closeMenu);
 if (isGuest) {
   startGuestMode();
 } else {
-  void loadSadeemIndex().then(() => loadSadeemRoom(activeRoom));
-  if (window.sadeem) {
-    window.sadeem.sub("rooms.changed", () => {
-      void loadSadeemIndex().then(() => loadSadeemRoom(activeRoom));
-    });
-    window.sadeem.sub("rooms.msg.*", ({ data }) => {
-      if (data && data.room === activeRoom) appendLiveMessage(data);
-    });
-  }
+  void loadSadeemIndex().then(() => connectRoomEvents(activeRoom));
 }

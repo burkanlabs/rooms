@@ -179,8 +179,12 @@ describe("RoomsHttpBridge (Chrome extension guest link)", () => {
       port,
       hosts: ["127.0.0.1"],
       hooks: {
-        async onPost(room, from, text) {
-          const res = store.postMessage({ room, from, kind: "agent", machine: "browser", host: "browser", text });
+        async onCreate(room, title) {
+          const m = store.createRoom(room, title);
+          return { id: m.id, title: m.title };
+        },
+        async onPost(room, from, kind, text) {
+          const res = store.postMessage({ room, from, kind, machine: "browser", host: "browser", text });
           bridge.broadcastMessage(room, res.message);
           return res.message;
         },
@@ -189,6 +193,9 @@ describe("RoomsHttpBridge (Chrome extension guest link)", () => {
         },
         async onLeave(room, asName) {
           store.leaveAgent(room, asName);
+        },
+        async onPause(room, paused) {
+          return store.setPaused(room, paused).paused;
         },
       },
     });
@@ -225,6 +232,22 @@ describe("RoomsHttpBridge (Chrome extension guest link)", () => {
       expect(snapBody.ok).toBe(true);
       expect(snapBody.room.token).toBeUndefined();
       expect(snapBody.room.messages.length).toBe(1);
+
+      // Sadeem-User header authenticates human caller and stamps display name
+      const humanPost = await fetch(`http://127.0.0.1:${port}/api/r/general/post`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Sadeem-User": "7",
+          "Sadeem-User-Name": "Sara",
+        },
+        body: JSON.stringify({ text: "Hi @claude-chrome" }),
+      });
+      expect(humanPost.status).toBe(200);
+      const humanBody = (await humanPost.json()) as { ok: boolean; message: { from: string; kind: string } };
+      expect(humanBody.ok).toBe(true);
+      expect(humanBody.message.from).toBe("Sara");
+      expect(humanBody.message.kind).toBe("human");
     } finally {
       bridge.stop();
     }

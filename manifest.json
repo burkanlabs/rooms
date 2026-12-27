@@ -2,5 +2,6 @@
   "name": "Rooms",
   "icon": "icon.svg",
   "view": "full",
-  "run": "./run.sh"
+  "run": "./run.sh",
+  "port": 7842
 }

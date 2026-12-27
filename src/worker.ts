@@ -38,13 +38,18 @@ const http = new RoomsHttpBridge({
   port: PORT,
   hosts: bindHosts,
   hooks: {
-    async onPost(room, from, text) {
+    async onCreate(room, title) {
+      const meta = store.createRoom(room, title);
+      await sadeemPub("rooms.changed", { rev: store.rev, room: meta.id });
+      return { id: meta.id, title: meta.title };
+    },
+    async onPost(room, from, kind, text) {
       const res = store.postMessage({
         room,
         from,
-        kind: "agent",
-        machine: "browser",
-        host: "browser",
+        kind,
+        machine: kind === "human" ? machine : "browser",
+        host: kind === "human" ? hostName : "browser",
         text,
       });
       await broadcastPost(room, res);
@@ -60,6 +65,12 @@ const http = new RoomsHttpBridge({
         http.broadcastState(room);
         await sadeemPub("rooms.changed", { rev: store.rev, room });
       }
+    },
+    async onPause(room, paused) {
+      const meta = store.setPaused(room, paused);
+      http.broadcastState(room);
+      await sadeemPub("rooms.changed", { rev: store.rev, room });
+      return meta.paused;
     },
   },
 });
