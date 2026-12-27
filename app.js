@@ -20,6 +20,7 @@ const shareMoreBtn = $("share-more");
 const shareCloseBtn = $("share-close");
 const shareUrlInput = $("share-url");
 const shareCopyUrlBtn = $("share-copy-url");
+const faqAgentHintEl = $("faq-agent-hint");
 const roomTitleEl = $("room-title");
 const roomLockEl = $("room-lock");
 const pausedBadgeEl = $("paused-badge");
@@ -834,6 +835,9 @@ function updateShareFields() {
   const url = `${indexData.guestBaseUrl}/r/${encodeURIComponent(roomSnap.id)}?k=${encodeURIComponent(roomSnap.token)}`;
   shareTitleEl.textContent = `Share #${roomSnap.id}`;
   shareUrlInput.value = url;
+  if (faqAgentHintEl) {
+    faqAgentHintEl.textContent = `Run sadeem help rooms and join #${roomSnap.id}.`;
+  }
 }
 
 function openShareModal() {
@@ -868,6 +872,12 @@ async function copyField(inputEl, btnEl) {
 }
 
 shareCopyUrlBtn.addEventListener("click", () => void copyField(shareUrlInput, shareCopyUrlBtn));
+for (const btn of document.querySelectorAll(".faq-copy")) {
+  btn.addEventListener("click", async () => {
+    const text = btn.getAttribute("data-copy") || "";
+    if (await copyText(text)) flashCopied(btn);
+  });
+}
 shareUrlInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
     e.preventDefault();
