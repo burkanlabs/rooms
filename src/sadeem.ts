@@ -14,7 +14,9 @@ export interface SadeemEvent {
 }
 
 export function readMachineId(): string {
-  const path = join(homedir(), ".sadeem", "machine.id");
+  const profileDir =
+    process.env.SADEEM_PROFILE_DIR || join(homedir(), ".sadeem", "profiles", "default");
+  const path = join(profileDir, "machine.id");
   if (!existsSync(path)) return "local";
   return readFileSync(path, "utf8").trim() || "local";
 }

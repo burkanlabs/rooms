@@ -14,8 +14,11 @@ import { RoomStore } from "./store.ts";
 import type { MessageKind } from "./types.ts";
 
 const PLUGIN_DIR = resolve(dirname(import.meta.path), "..");
-const ROOMS_DIR = process.env.ROOMS_DIR || join(homedir(), ".sadeem", "rooms");
-const PORT = Number(process.env.ROOMS_PORT || "7842");
+const ROOMS_DIR =
+  process.env.ROOMS_DIR ||
+  process.env.SADEEM_PLUGIN_DATA ||
+  join(homedir(), ".sadeem", "profiles", "default", "data", "rooms");
+const PORT = Number(process.env.ROOMS_PORT || process.env.SADEEM_PLUGIN_PORT || "7842");
 
 const machine = readMachineId();
 const hostName = readHostName();
