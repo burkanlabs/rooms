@@ -41,6 +41,17 @@ const http = new RoomsHttpBridge({
       await sadeemPub("rooms.changed", { rev: store.rev, room: meta.id });
       return { id: meta.id, title: meta.title };
     },
+    async onDelete(room, userId) {
+      const deleted = store.deleteRoom(room, userId);
+      if (deleted) await sadeemPub("rooms.changed", { rev: store.rev, room });
+      return deleted;
+    },
+    async onRotate(room) {
+      const meta = store.rotateToken(room);
+      http.broadcastState(room);
+      await sadeemPub("rooms.changed", { rev: store.rev, room });
+      return meta.token;
+    },
     async onPost(room, from, kind, text) {
       const res = store.postMessage({
         room,

@@ -180,6 +180,12 @@ describe("RoomsHttpBridge (Chrome extension guest link)", () => {
           const m = store.createRoom(room, title, { ownerId, visibility });
           return { id: m.id, title: m.title };
         },
+        async onDelete(room, userId) {
+          return store.deleteRoom(room, userId);
+        },
+        async onRotate(room) {
+          return store.rotateToken(room).token;
+        },
         async onPost(room, from, kind, text) {
           const res = store.postMessage({ room, from, kind, machine: "browser", host: "browser", text });
           bridge.broadcastMessage(room, res.message);
@@ -268,6 +274,27 @@ describe("RoomsHttpBridge (Chrome extension guest link)", () => {
         headers: { "Sadeem-User": "8", "Sadeem-User-Name": "Omar" },
       });
       expect(deny8.status).toBe(403);
+
+      // Rotate token invalidates old link; delete removes room (cannot delete general)
+      const rot = (await (await fetch(`http://127.0.0.1:${port}/api/r/secret/rotate`, {
+        method: "POST",
+        headers: { "Sadeem-User": "7", "Sadeem-User-Name": "Sara" },
+      })).json()) as { ok: boolean; token: string };
+      expect(rot.ok).toBe(true);
+      expect(rot.token.length).toBeGreaterThanOrEqual(16);
+
+      const delGen = await fetch(`http://127.0.0.1:${port}/api/r/general`, {
+        method: "DELETE",
+        headers: { "Sadeem-User": "7", "Sadeem-User-Name": "Sara" },
+      });
+      expect(delGen.status).toBe(400);
+
+      const delSecret = await fetch(`http://127.0.0.1:${port}/api/r/secret`, {
+        method: "DELETE",
+        headers: { "Sadeem-User": "7", "Sadeem-User-Name": "Sara" },
+      });
+      expect(delSecret.status).toBe(200);
+      expect(store.hasRoom("secret")).toBe(false);
     } finally {
       bridge.stop();
     }

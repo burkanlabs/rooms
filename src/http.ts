@@ -20,6 +20,8 @@ const encoder = new TextEncoder();
 
 export interface HttpBridgeHooks {
   onCreate: (room: string, title?: string, ownerId?: string, visibility?: RoomVisibility) => Promise<{ id: string; title: string }>;
+  onDelete: (room: string, userId: string) => Promise<boolean>;
+  onRotate: (room: string) => Promise<string>;
   onPost: (room: string, from: string, kind: MessageKind, text: string) => Promise<RoomMessage>;
   onJoin: (room: string, asName: string) => Promise<void>;
   onLeave: (room: string, asName: string) => Promise<void>;
@@ -210,7 +212,7 @@ export class RoomsHttpBridge {
     }
 
     // Room JSON API (works for both Sadeem-User and guest token ?k=)
-    const apiMatch = path.match(/^\/api\/r\/([^/]+)(?:\/(events|post|join|pause|visibility))?$/);
+    const apiMatch = path.match(/^\/api\/r\/([^/]+)(?:\/(events|post|join|pause|visibility|rotate))?$/);
     if (apiMatch) {
       const room = decodeURIComponent(apiMatch[1]);
       const action = apiMatch[2] ?? "";
@@ -226,6 +228,39 @@ export class RoomsHttpBridge {
         const snap = this.store.getSnapshot(room, isSadeemUser);
         if (!snap) return this.json({ ok: false, error: "Room not found." }, 404);
         return this.json({ ok: true, room: snap });
+      }
+
+      if (!action && req.method === "DELETE") {
+        if (!isSadeemUser || !caller) return this.json({ ok: false, error: "Forbidden." }, 403);
+        try {
+          const deleted = await this.hooks.onDelete(room, caller.userId);
+          for (const c of this.clients) {
+            if (c.room === room) {
+              try { c.controller.close(); } catch { /* ignore */ }
+              this.clients.delete(c);
+            }
+          }
+          return this.json({ ok: true, deleted });
+        } catch (err) {
+          return this.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 400);
+        }
+      }
+
+      if (action === "rotate" && req.method === "POST") {
+        if (!isSadeemUser) return this.json({ ok: false, error: "Forbidden." }, 403);
+        try {
+          const nextToken = await this.hooks.onRotate(room);
+          // Disconnect guest SSE clients using the old token
+          for (const c of this.clients) {
+            if (c.room === room && !c.includeToken) {
+              try { c.controller.close(); } catch { /* ignore */ }
+              this.clients.delete(c);
+            }
+          }
+          return this.json({ ok: true, token: nextToken });
+        } catch (err) {
+          return this.json({ ok: false, error: err instanceof Error ? err.message : String(err) }, 400);
+        }
       }
 
       if (action === "events" && req.method === "GET") {

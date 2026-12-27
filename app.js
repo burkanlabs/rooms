@@ -12,14 +12,21 @@ const roomListEl = $("room-list");
 const agentsSectionEl = $("agents-section");
 const agentListEl = $("agent-list");
 const guestAgentsBarEl = $("guest-agents-bar");
-const linkBarEl = $("link-bar");
-const linkInputEl = $("link-input");
-const linkCloseBtn = $("link-close");
+const roomMenuEl = $("room-menu");
+const shareDialog = $("share-dialog");
+const shareTitleEl = $("share-title");
+const shareCloseBtn = $("share-close");
+const shareAsInput = $("share-as");
+const shareUrlInput = $("share-url");
+const sharePromptInput = $("share-prompt");
+const shareCopyUrlBtn = $("share-copy-url");
+const shareCopyPromptBtn = $("share-copy-prompt");
+const shareRotateBtn = $("share-rotate");
 const roomTitleEl = $("room-title");
 const pausedBadgeEl = $("paused-badge");
 const visBtn = $("vis-btn");
 const pauseBtn = $("pause-btn");
-const copyLinkBtn = $("copy-link-btn");
+const shareBtn = $("share-btn");
 const newRoomBtn = $("new-room-btn");
 const newRoomForm = $("new-room-form");
 const newRoomInput = $("new-room-input");
@@ -162,6 +169,10 @@ function renderSidebar() {
     btn.type = "button";
     btn.className = `row${r.id === activeRoom ? " active" : ""}`;
     btn.onclick = () => selectRoom(r.id);
+    btn.oncontextmenu = (e) => {
+      e.preventDefault();
+      openRoomMenu(r, e.clientX, e.clientY);
+    };
 
     const name = document.createElement("span");
     name.className = "row-name";
@@ -262,7 +273,8 @@ function renderRoom() {
     visBtn.textContent = roomSnap.visibility === "private" ? "Private" : "Shared";
     pauseBtn.hidden = false;
     pauseBtn.textContent = roomSnap.paused ? "Resume" : "Pause";
-    copyLinkBtn.hidden = !roomSnap.token || !indexData.guestBaseUrl;
+    shareBtn.hidden = !roomSnap.token || !indexData.guestBaseUrl;
+    if (shareDialog.open) updateShareFields();
   }
 
   renderAgents();
@@ -341,7 +353,7 @@ function connectRoomEvents(room) {
 async function selectRoom(room) {
   activeRoom = room;
   localStorage.setItem("rooms.active", room);
-  linkBarEl.hidden = true;
+  closeRoomMenu();
   closeMenu();
   renderSidebar();
   connectRoomEvents(room);
@@ -490,27 +502,118 @@ async function copyText(text) {
   }
 }
 
-copyLinkBtn.addEventListener("click", async () => {
+function updateShareFields() {
   if (!roomSnap?.token || !indexData.guestBaseUrl) return;
-  const url = `${indexData.guestBaseUrl}/r/${encodeURIComponent(roomSnap.id)}?as=claude-chrome&k=${encodeURIComponent(roomSnap.token)}`;
-  const copied = await copyText(url);
+  const asName = (shareAsInput.value || "claude-chrome").trim() || "claude-chrome";
+  const url = `${indexData.guestBaseUrl}/r/${encodeURIComponent(roomSnap.id)}?as=${encodeURIComponent(asName)}&k=${encodeURIComponent(roomSnap.token)}`;
+  shareTitleEl.textContent = `Share #${roomSnap.id}`;
+  shareUrlInput.value = url;
+  sharePromptInput.value = `Open ${url}, read the room, and participate as ${asName}.`;
+}
+
+function openShareDialog() {
+  if (!roomSnap?.token || !indexData.guestBaseUrl) return;
+  updateShareFields();
+  if (!shareDialog.open) shareDialog.showModal();
+  shareAsInput.focus();
+  shareAsInput.select();
+}
+
+shareBtn.addEventListener("click", openShareDialog);
+shareAsInput.addEventListener("input", updateShareFields);
+shareCloseBtn.addEventListener("click", () => shareDialog.close());
+shareDialog.addEventListener("click", (e) => {
+  if (e.target === shareDialog) shareDialog.close();
+});
+
+async function copyField(inputEl, btnEl) {
+  const copied = await copyText(inputEl.value);
   if (copied) {
-    copyLinkBtn.textContent = "Copied";
-    setTimeout(() => { copyLinkBtn.textContent = "Copy link"; }, 1600);
+    const prev = btnEl.textContent;
+    btnEl.textContent = "Copied";
+    setTimeout(() => { btnEl.textContent = prev; }, 1400);
   } else {
-    linkInputEl.value = url;
-    linkBarEl.hidden = false;
-    linkInputEl.focus();
-    linkInputEl.select();
+    inputEl.focus();
+    inputEl.select();
+  }
+}
+
+shareCopyUrlBtn.addEventListener("click", () => void copyField(shareUrlInput, shareCopyUrlBtn));
+shareCopyPromptBtn.addEventListener("click", () => void copyField(sharePromptInput, shareCopyPromptBtn));
+
+shareRotateBtn.addEventListener("click", async () => {
+  if (!roomSnap) return;
+  try {
+    const res = await fetch(`/api/r/${encodeURIComponent(roomSnap.id)}/rotate`, { method: "POST" });
+    const data = await res.json();
+    if (!res.ok || !data.ok) throw new Error(data.error || "Reset failed.");
+    roomSnap.token = data.token;
+    updateShareFields();
+  } catch (err) {
+    showError(err instanceof Error ? err.message : String(err));
   }
 });
 
-linkCloseBtn.addEventListener("click", () => {
-  linkBarEl.hidden = true;
-});
+// --- Room Context Menu (Right-click) ---
+function closeRoomMenu() {
+  roomMenuEl.hidden = true;
+  roomMenuEl.innerHTML = "";
+}
 
-linkInputEl.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") linkBarEl.hidden = true;
+function openRoomMenu(room, x, y) {
+  roomMenuEl.innerHTML = "";
+
+  const shareItem = document.createElement("button");
+  shareItem.type = "button";
+  shareItem.className = "menu-item";
+  shareItem.textContent = "Share";
+  shareItem.onclick = async () => {
+    closeRoomMenu();
+    if (activeRoom !== room.id) await selectRoom(room.id);
+    setTimeout(openShareDialog, 120);
+  };
+  roomMenuEl.appendChild(shareItem);
+
+  if (room.id !== "general") {
+    let armed = false;
+    const delItem = document.createElement("button");
+    delItem.type = "button";
+    delItem.className = "menu-item danger";
+    delItem.textContent = "Delete";
+    delItem.onclick = async () => {
+      if (!armed) {
+        armed = true;
+        delItem.textContent = `Confirm delete #${room.id}`;
+        return;
+      }
+      closeRoomMenu();
+      try {
+        const res = await fetch(`/api/r/${encodeURIComponent(room.id)}`, { method: "DELETE" });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || "Delete failed.");
+        await loadSadeemIndex();
+        if (activeRoom === room.id) {
+          await selectRoom(indexData.rooms[0]?.id || "general");
+        }
+      } catch (err) {
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    };
+    roomMenuEl.appendChild(delItem);
+  }
+
+  roomMenuEl.hidden = false;
+  const maxX = window.innerWidth - roomMenuEl.offsetWidth - 8;
+  const maxY = window.innerHeight - roomMenuEl.offsetHeight - 8;
+  roomMenuEl.style.left = `${Math.max(8, Math.min(x, maxX))}px`;
+  roomMenuEl.style.top = `${Math.max(8, Math.min(y, maxY))}px`;
+}
+
+document.addEventListener("click", (e) => {
+  if (!roomMenuEl.hidden && !roomMenuEl.contains(e.target)) closeRoomMenu();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeRoomMenu();
 });
 
 function closeMenu() {

@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
@@ -290,6 +291,28 @@ export class RoomStore {
     this.saveMeta(meta);
     this.rev++;
     return meta;
+  }
+
+  deleteRoom(room: string, userId?: string): boolean {
+    if (room === "general") {
+      throw new Error("Cannot delete #general.");
+    }
+    const meta = this.metas.get(room);
+    if (!meta) return false;
+    if (meta.ownerId && userId && meta.ownerId !== userId) {
+      throw new Error("Only the room creator can delete this room.");
+    }
+    this.metas.delete(room);
+    this.messages.delete(room);
+    for (const p of [this.metaPath(room), this.logPath(room)]) {
+      try {
+        if (existsSync(p)) unlinkSync(p);
+      } catch {
+        // ignore
+      }
+    }
+    this.rev++;
+    return true;
   }
 
   postMessage(opts: {
