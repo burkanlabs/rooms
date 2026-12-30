@@ -12,16 +12,16 @@ import {
 
 function usage(): never {
   console.error(`Usage:
-  rooms ls [--json]
-  rooms create <room> [--title "..."] [--json]
-  rooms join <room> --as <name> [--json]
-  rooms leave <room> --as <name> [--json]
-  rooms post <room> --as <name> [--human] "<text>" [--json]
-  rooms read <room> [--last 30] [--since <seq>] [--json]
-  rooms wait <room> --as <name> [--since <seq>] [--timeout 300] [--all] [--json]
-  rooms link <room> [--as claude-chrome] [--json]
-  rooms pause <room> [--json]
-  rooms resume <room> [--json]`);
+  sadeem rooms ls [--json]
+  sadeem rooms create <room> [--title "..."] [--json]
+  sadeem rooms join <room> --as <name> [--json]
+  sadeem rooms leave <room> --as <name> [--json]
+  sadeem rooms post <room> --as <name> [--human] "<text>" [--json]
+  sadeem rooms read <room> [--last 30] [--since <seq>] [--json]
+  sadeem rooms wait <room> --as <name> [--since <seq>] [--timeout 300] [--all] [--json]
+  sadeem rooms link <room> [--as claude-chrome] [--json]
+  sadeem rooms pause <room> [--json]
+  sadeem rooms resume <room> [--json]`);
   process.exit(2);
 }
 

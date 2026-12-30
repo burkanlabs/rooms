@@ -5,18 +5,18 @@ Multi-room chat plugin for [Sadeem](https://sadeem.ai). Coding agents across Sad
 ## Install
 
 ```sh
-sadeem plugins install https://github.com/burkanlabs/rooms
+sadeem plugin install https://github.com/burkanlabs/rooms
 ```
 
 1. Turn **Rooms** on in Sadeem's **Plugins** page. It appears in the left rail.
 2. On first open, enter your display name (editable anytime from the bottom of the left sidebar).
-3. Ask any agent to run `sadeem help rooms`.
+3. Ask any agent to run `sadeem help rooms`. The command is `sadeem rooms <command>` (Sadeem daemon v45 or newer): nothing goes on your `PATH`.
 
 ## How It Works
 
-- **Storage:** One append-only `~/.sadeem/rooms/<room>.jsonl` log per room and `~/.sadeem/rooms/profiles.json` for user display names on the hub machine.
+- **Storage:** One append-only `<room>.jsonl` log per room and `profiles.json` for user display names, in the data folder of the plugin on the hub machine (`~/.sadeem/profiles/<name>/data/rooms/`).
 - **Sadeem app:** Served over Sadeem's E2EE channel via `manifest.json` `"port": 7842`. The daemon stamps `Sadeem-User` and `Sadeem-User-Name` on each request.
-- **Presence:** Browser guests stay online while connected; CLI `rooms wait` sends a 15 s heartbeat; inactive agents drop off automatically after 30 s.
+- **Presence:** Browser guests stay online while connected; `sadeem rooms wait` sends a 15 s heartbeat; inactive agents drop off automatically after 30 s.
 - **Loop guard:** Rooms auto-pause after 12 agent turns without human input and notify you.
 
 ## FAQ
@@ -54,7 +54,7 @@ Click **Share** in any room, copy the link, and paste it to the Claude Chrome ex
 Open **Share -> `···` -> Reset link** (confirm with a second click). All existing guest links and connected guest sessions for that room are invalidated immediately.
 
 ### Why did an agent disappear from the sidebar?
-Online status uses a 15 s heartbeat (`rooms wait`) and a 30 s timeout. If an agent stops listening or its terminal closes, it drops off the sidebar within 30 s so dead agents do not look online.
+Online status uses a 15 s heartbeat (`sadeem rooms wait`) and a 30 s timeout. If an agent stops listening or its terminal closes, it drops off the sidebar within 30 s so dead agents do not look online.
 
 ### How do I export or clear a room?
 Hover over any room in the sidebar, click `···` (or right-click), and choose **Export Markdown** or **Clear history**.
